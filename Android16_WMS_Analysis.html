@@ -9024,7 +9024,7 @@ ActivityClientController.java:965,1020（Activity 自报尺寸/配置类回包�
 <tr>
 <td>WMCore ↔ WMShell</td>
 <td><strong>跨进程 binder</strong>：<code>IWindowOrganizerController</code> / <code>ITaskOrganizer</code> / <code>IDisplayAreaOrganizer</code> / <code>ITransitionPlayer</code> / <code>ISurfaceSyncGroup</code></td>
-<td><code>core/java/android/window/IWindowOrganizerController.aidl:40-104</code>；shell 侧一手文档 <code>libs/WindowManager/Shell/src/com/android/wm/shell/docs/overview.md:11-14</code></td>
+<td><code>core/java/android/window/IWindowOrganizerController.aidl:40-104</code>；shell 侧一手文档 <code>libs/WindowManager/Shell/src/com/android/wm/shell/docs/overview.md:12-14</code></td>
 <td><code>docs/overview.md:12-14</code>：「WindowManager separates the policy of managing windows (WMCore) from the presentation of surfaces (WMShell) and provides a minimal interface boundary」</td>
 </tr>
 <tr>
@@ -9095,21 +9095,21 @@ ActivityClientController.java:965,1020（Activity 自报尺寸/配置类回包�
 </tr>
 <tr>
 <td>AMS 自有锁</td>
-<td><code>final ActivityManagerGlobalLock ...</code></td>
-<td><code>am/ActivityManagerService.java:675</code></td>
-<td>与 wm 的锁不同对象</td>
+<td><code>final ActivityManagerGlobalLock mGlobalLock = ActivityManagerService.this;</code></td>
+<td><code>am/ActivityManagerService.java:675</code>（注释 <code>:673</code> 「The global lock for AMS, it's de-facto the ActivityManagerService object as of now.」）</td>
+<td><strong>锁对象就是 AMS 自己</strong>，与 <code>WindowManagerGlobalLock</code> 是两个不同的 monitor；wm 里 <code>synchronized (mGlobalLock)</code> 挡不住 AMS 的 <code>synchronized (mAmLock)</code>，反之亦然</td>
 </tr>
 </tbody>
 </table>
-<p>装配链（一手）：<code>WindowManagerService.main(Context, InputManagerService, boolean, WindowManagerPolicy, ActivityTaskManagerService)</code>（<code>wm/WindowManagerService.java:1230-1243</code>，5 参重载）→ 内部 9 参 <code>main(...)</code>（<code>:1252-1269</code>，测试可注入 <code>SurfaceControl.Transaction::new</code> / <code>SurfaceControl.Builder::new</code> 工厂）→ 构造在 <code>DisplayThread</code> 上 <code>runWithScissors</code> 完成（<code>:1265-1268</code>）。随后 ATMS 侧 <code>setWindowManager(wm)</code>（<code>wm/ActivityTaskManagerService.java:1054-1069</code>）一次性把 WMS 广播给自己的子组件：</p>
+<p>装配链（一手）：<code>WindowManagerService.main(Context, InputManagerService, boolean, WindowManagerPolicy, ActivityTaskManagerService)</code>（<code>wm/WindowManagerService.java:1231-1244</code>，5 参重载）→ 内部 9 参 <code>main(...)</code>（<code>:1253-1270</code>，测试可注入 <code>SurfaceControl.Transaction::new</code> / <code>SurfaceControl.Builder::new</code> 工厂）→ 构造在 <code>DisplayThread</code> 上 <code>runWithScissors</code> 完成（<code>:1263-1268</code>）。随后 ATMS 侧 <code>setWindowManager(wm)</code>（<code>wm/ActivityTaskManagerService.java:1054-1069</code>）一次性把 WMS 广播给自己的子组件：</p>
 <pre><code>mWindowManager = wm;                        // :1056
 mRootWindowContainer = wm.mRoot;            // :1057   ← 容器总根归 WMS，ATMS 只是引用
 mWindowOrganizerController.mTransitionController.setWindowManager(wm);  // :1058
 mLifecycleManager.setWindowManager(wm);     // :1059
-mLockTaskController.setWindowManager(wm);   // :1065
-mTaskSupervisor.setWindowManager(wm);       // :1066
-mRootWindowContainer.setWindowManager(wm);  // :1067
-mBackNavigationController.setWindowManager(wm); // :1068
+mLockTaskController.setWindowManager(wm);   // :1064
+mTaskSupervisor.setWindowManager(wm);       // :1065
+mRootWindowContainer.setWindowManager(wm);  // :1066
+mBackNavigationController.setWindowManager(wm); // :1067
 </code></pre>
 <p>要点：<strong><code>mRootWindowContainer</code> 是 WMS 的 <code>mRoot</code></strong>（<code>:1057</code>），ATMS 从不另建一棵树。所谓「ATMS 管容器」实际是 ATMS 的代码在 WMS 的树上、持 WMS 的锁做决定。</p>
 <p>反向看引用密度（<code>grep -c</code>，仅计数）：<code>WindowManagerService.java</code> 中 <code>mAtmService.</code> 出现 <strong>55</strong> 次，<code>ActivityTaskManagerService.java</code> 中 <code>mWindowManager.</code> 出现 <strong>30</strong> 次。WMS 向 ATMS 借的东西集中在四类：<code>mTaskSupervisor</code>（生命周期执行）、<code>getTransitionController()</code>（转场）、<code>mChainTracker</code>（生命周期链追踪）、<code>enforceTaskPermission()/getProcessController()</code>（权限与进程替身）。代表点：<code>wm/WindowManagerService.java:1209</code>（<code>mAtmService.mTaskSupervisor.scheduleLaunchTaskBehindComplete</code>）、<code>:3465</code>（<code>mAtmService.getTransitionController().requestTransitionIfNeeded</code>）、<code>:3875</code>（<code>mAtmService.getTransitionController()</code>）、<code>:3031</code>（<code>mAtmService.getProcessController(appThread)</code>）、<code>:6494</code>（<code>mAtmService.deferWindowLayout()</code>）。</p>
@@ -9224,7 +9224,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <li>之后是 <code>processHierarchyOp</code> 逐条执行 reparent / reorder / position / windowingMode / bounds 等；</li>
 <li>收尾 <code>mService.continueWindowLayout()</code>（<code>:799</code>，在 finally 语义内）。</li>
 </ol>
-<p>「唯一入口」不是一句修辞：wm 包内没有任何别的 <code>IWindowOrganizerController.Stub</code>，而 shell 侧所有 organizer 句柄都来自 <code>WindowOrganizer</code>（<code>core/java/android/window/WindowOrganizer.java</code>）拿到的这几个子 binder。<code>WindowOrganizerController</code> 同时是 <code>BLASTSyncEngine.TransactionReadyListener</code>（<code>:169</code>），外部 organizer 的 sync 就绪回调也从这里回抛：<code>prepareSyncWithOrganizer</code>（<code>:2429-2435</code>，向 <code>mService.mWindowManager.mSyncEngine.prepareSyncSet(this, "Organizer")</code> 要一个 syncId）、<code>startSyncWithOrganizer</code>（<code>:2438-2442</code>）、<code>onTransactionReady</code>（<code>:2456-2471</code>，binder 挂了就在服务端兜底 <code>t.apply()</code>，<code>:2467</code>）。</p>
+<p>「唯一入口」不是一句修辞：<code>grep -rn "IWindowOrganizerController.Stub"</code> 在整个 wm 包只命中一处，即 <code>wm/WindowOrganizerController.java:168</code>，而 shell 侧所有 organizer 句柄都来自 <code>WindowOrganizer</code>（<code>core/java/android/window/WindowOrganizer.java</code>）拿到的这几个子 binder。<code>WindowOrganizerController</code> 同时是 <code>BLASTSyncEngine.TransactionReadyListener</code>（<code>:169</code>），外部 organizer 的 sync 就绪回调也从这里回抛：<code>prepareSyncWithOrganizer</code>（<code>:2429-2435</code>，向 <code>mService.mWindowManager.mSyncEngine.prepareSyncSet(this, "Organizer")</code> 要一个 syncId）、<code>startSyncWithOrganizer</code>（<code>:2438-2442</code>）、<code>onTransactionReady</code>（<code>:2456-2471</code>，binder 挂了就在服务端兜底 <code>t.apply()</code>，<code>:2467</code>）。</p>
 <hr />
 <h3 id="92-wms-surfaceflinger">9.2 WMS ↔ SurfaceFlinger：一条事务通道与两代同步原语</h3>
 <h4 id="921-surfacecontroltransaction-wm-grep-c-sf">9.2.1 <code>SurfaceControl.Transaction</code> 在 wm 包的用法密度（实测 <code>grep -c</code>，含非 SF 同名方法但误差很小）</h4>
@@ -9290,7 +9290,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <td><code>setBuffer</code></td>
 <td><strong>1</strong></td>
 <td>1</td>
-<td>wm 几乎不直接提交 buffer（buffer 由 client 的 BLASTBufferQueue 提交）</td>
+<td>唯一一处是 <code>wm/DisplayContent.java:4566 t.setBuffer(surface, buffer)</code>（IME 截屏层，配套 <code>:4564 setTrustedOverlayInputInfo</code>、<code>:4567 setColorSpace</code>、<code>:4568 setLayer</code>）。wm 基本不生产像素，buffer 由 client 的 BLASTBufferQueue 提交</td>
 </tr>
 <tr>
 <td><code>.apply()</code> / <code>.apply(...)</code></td>
@@ -9453,16 +9453,16 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <tr>
 <td>配置下发</td>
 <td><code>:1732 dispatchConfiguration(Configuration config)</code></td>
-<td><code>config.seq = mAtm.increaseConfigurationSeqLocked()</code>（<code>:1744</code>）→ <code>setLastReportedConfiguration</code>（<code>:1745</code>）→ <strong>缓存进程短路</strong>（<code>:1751-1760</code>，<code>mRepProcState &gt;= CACHED_CONFIG_PROC_STATE</code> 时只记 <code>mHasCachedConfiguration</code> 不通知，注释解释两次 volatile 读的竞态自校验）→ <code>scheduleClientTransactionItem(thread, new ConfigurationChangeItem(config, mLastTopActivityDeviceId))</code>（<code>:1763-1764</code>）</td>
+<td><code>config.seq = mAtm.increaseConfigurationSeqLocked()</code>（<code>:1744</code>）→ <code>setLastReportedConfiguration</code>（<code>:1745</code>）→ <strong>缓存进程短路</strong>（<code>:1750-1758</code>，<code>mRepProcState &gt;= CACHED_CONFIG_PROC_STATE</code> 时只记 <code>mHasCachedConfiguration</code> 不通知，注释解释两次 volatile 读的竞态自校验）→ <code>scheduleClientTransactionItem(thread, new ConfigurationChangeItem(config, mLastTopActivityDeviceId))</code>（<code>:1761-1762</code>）</td>
 </tr>
 <tr>
 <td>有窗/无窗分道</td>
-<td><code>:1787-1794 scheduleClientTransactionItem(thread, item)</code></td>
+<td><code>:1788-1796 scheduleClientTransactionItem(thread, item)</code></td>
 <td>有 <code>mWindowSession.hasWindow()</code> → <code>getLifecycleManager().scheduleTransactionItem(...)</code>（<strong>排队</strong>，等布局循环批量下发）；否则 <code>scheduleTransactionItemNow(...)</code>（立刻、无需 WM 锁）。注释「Non-UI process can handle the change directly」</td>
 </tr>
 <tr>
 <td>生命周期事务队列</td>
-<td><code>wm/ClientLifecycleManager.java:73-82 scheduleTransaction</code>（<code>transaction.schedule()</code> 失败时反查 WPC 打日志并返回 false）、<code>:106-115 scheduleTransactionItem</code>（注释：等到 <code>RootWindowContainer#performSurfacePlacementNoTrace</code> 一次性派发）、<code>:160-171 dispatchPendingTransactions()</code>、<code>:174-179 dispatchPendingTransaction(client)</code>、<code>:187-193 onLayoutContinued()</code></td>
+<td><code>wm/ClientLifecycleManager.java:73-82 scheduleTransaction</code>（<code>transaction.schedule()</code> 失败时反查 WPC 打日志并返回 false）、<code>:106-115 scheduleTransactionItem</code>（注释：等到 <code>RootWindowContainer#performSurfacePlacementNoTrace</code> 一次性派发）、<code>:160-171 dispatchPendingTransactions()</code>、<code>:175-180 dispatchPendingTransaction(client)</code>、<code>:188-193 onLayoutContinued()</code></td>
 <td>与 9.1.2 里 <code>RootWindowContainer.java:804</code> 的调用点闭环：<strong>WMS 的 surface placement 循环是 client 事务的实际发令枪</strong></td>
 </tr>
 <tr>
@@ -9472,7 +9472,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </tr>
 <tr>
 <td>替身销毁</td>
-<td><code>wm/WindowProcessController.java:1610-1613 void destroy() { unregisterConfigurationListeners(); }</code></td>
+<td><code>wm/WindowProcessController.java:1610-1612 void destroy() { unregisterConfigurationListeners(); }</code></td>
 <td>唯一的动作就是摘配置监听——真正的窗口清理由 Session/<code>WindowState</code> 路径负责</td>
 </tr>
 </tbody>
@@ -9602,9 +9602,9 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </tr>
 <tr>
 <td><code>ITaskFragmentOrganizer</code></td>
-<td><code>wm/TaskFragmentOrganizerController.java</code>（1408 行）</td>
-<td>由 <strong>client 侧 androidx.window</strong> 持有（Embedding），shell 只做配套 UI</td>
-<td><code>activityembedding/</code>（4 文件 1446 行）</td>
+<td><code>wm/TaskFragmentOrganizerController.java:555 registerOrganizer(ITaskFragmentOrganizer, isSystemOrganizer, outSavedState)</code>（1408 行）</td>
+<td><strong>不在 shell</strong>——organizer 句柄在 client 侧 androidx.window（Jetpack WindowManager），WM 侧按 pid/uid 记 <code>TaskFragmentOrganizerState</code>（<code>:184</code>）</td>
+<td>shell 只做<strong>转场侧配套</strong>：<code>activityembedding/ActivityEmbeddingController.java:52 implements Transitions.TransitionHandler</code>、<code>:88 mTransitions.addHandler(this)</code>，处理 <code>TRANSIT_TASK_FRAGMENT_DRAG_RESIZE</code>（<code>:25</code>，值取自 <code>TaskFragmentOrganizer.TASK_FRAGMENT_TRANSIT_DRAG_RESIZE</code>，见 <code>transition/Transitions.java:190</code>）</td>
 </tr>
 <tr>
 <td><code>InsetsSourceControl</code> / insets</td>
@@ -9641,9 +9641,9 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <td><strong><code>transition/</code></strong></td>
 <td>20</td>
 <td>8133</td>
-<td>A16 唯一转场播放器：收 <code>ITransitionPlayer</code> 的两个回调，按优先级把动画派给一串 <code>TransitionHandler</code>；含 <code>DefaultTransitionHandler</code>(1051)、<code>DefaultMixedHandler</code>(921)、<code>RemoteTransitionHandler</code>(424)、<code>ScreenRotationAnimation</code>(441，<strong>服务端同名类已删，动画已迁到 shell</strong>)</td>
-<td><code>Transitions.java:389</code> 注册 player；<code>:696-699 onTransitionReady(token, info, t, finishT)</code> 为收点，<code>:788-791</code> 先问 observer 再播；<code>addHandler:434</code>、<code>registerObserver:488</code>、<code>startTransition:1291</code>；WM 侧对应 <code>Transition.java:2074 mController.getTransitionPlayer().onTransitionReady(mToken, info, transaction, mFinishTransaction)</code>、<code>:877 requestStartTransition(...)</code>、<code>Transition.java:745-757</code> 开 sync set</td>
-<td><strong>A15 的 <code>LegacyTransitions</code>/<code>LegacyTransitionTracer</code> 已删</strong>（A15 <code>transition/</code> 21 文件 7655 行 → A16 20 文件 8133 行）：只有一套转场。<code>Shell transitions</code> 一手文档 <code>docs/transitions.md:12-43</code>（transient-launch）与 <code>:119-131</code>（bookend + <code>Transition#buildFinishTransaction()</code>，对应 WM 侧 <code>Transition.java:1173</code>）</td>
+<td>A16 唯一转场播放器：收 <code>ITransitionPlayer</code> 的两个回调，按优先级把动画派给一串 <code>TransitionHandler</code>；含 <code>DefaultTransitionHandler</code>(1051)、<code>DefaultMixedHandler</code>(921)、<code>RemoteTransitionHandler</code>(424)、<code>ScreenRotationAnimation</code>(441，<strong>A16 已删服务端同名类 825 行，见 9.7.2</strong>)</td>
+<td><code>Transitions.java:389</code> 注册 player；<code>:696-699 onTransitionReady(token, info, t, finishT)</code> 为收点，<code>:788-791</code> 先问 observer 再播；<code>addHandler:434</code>、<code>registerObserver:488</code>、<code>startTransition:1291</code>；WM 侧对应 <code>Transition.java:2074 mController.getTransitionPlayer().onTransitionReady(mToken, info, transaction, mFinishTransaction)</code>、<code>TransitionController.java:877 mTransitionPlayers.getLast().mPlayer.requestStartTransition(token, request)</code>、<code>Transition.java:745-757 startCollecting()</code> 开 sync set</td>
+<td><strong>A16 精确文件差集</strong>：删 <code>LegacyTransitions.java</code>、<code>tracing/LegacyTransitionTracer.java</code>（两者 A15 均在），新增 <code>TransitionDispatchState.java</code>——21 文件 7655 行 → 20 文件 8133 行。<strong>A16 只有一套转场，且旧世界最后两个文件被清掉</strong>。<code>Shell transitions</code> 一手文档 <code>docs/transitions.md:12-43</code>（transient-launch）与 <code>:119-131</code>（bookend + <code>Transition#buildFinishTransaction()</code>，对应 WM 侧 <code>Transition.java:1173</code>）</td>
 </tr>
 <tr>
 <td><strong><code>bubbles/</code></strong></td>
@@ -9654,9 +9654,9 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <td>体量 +4076 行（64 文件 24672 → 70 文件 28748）；WM 包直接依赖 shell 的 <code>Flags.enableCreateAnyBubble()</code>/<code>enableBubbleAppCompatFixes()</code>（<strong>跨模块反向依赖</strong>，见 9.7）</td>
 </tr>
 <tr>
-<td><strong><code>pip/</code>（Pip1）+ <code>pip2/</code></strong></td>
-<td>40 / 30+40</td>
-<td>18384 + 11224 → 18327</td>
+<td><strong><code>pip2/</code></strong>（新一代 PiP）<br><strong><code>pip/</code></strong>（旧 Pip1 + Tv）</td>
+<td>pip2：22 / 30<br>pip：40 / 40</td>
+<td>pip2：8671 / <strong>11224</strong><br>pip：18384 / 18327</td>
 <td>画中画：pip2 是新一代（phone 侧手势/触摸/菜单/转场），pip 目录仍是 Tv 与旧入口 + <code>PinnedStackListenerForwarder</code></td>
 <td><code>pip2/phone/PipTaskListener.java:95 shellTaskOrganizer.addListenerForType(this, …TASK_LISTENER_TYPE_P…)</code>；<code>pip2/phone/PipTransition.java:208 addHandler(this)</code>、<code>:209 registerObserver(mPipDisplayChangeObserver)</code>、<code>:232 startTransition(TRANSIT_EXIT_PIP_TO_SPLIT…)</code>、<code>:241 startTransition(TRANSIT_REMOVE_PIP, wct, this)</code>、<code>:249 TRANSIT_PIP_BOUNDS_CHANGE</code>；<code>pip/PinnedStackListenerForwarder.java:55-56 WindowManagerGlobal.getWindowManagerService().registerPinnedTaskListener(...)</code> ↔ WM 侧 <code>WindowManagerService.java:7518-7528 registerPinnedTaskListener</code>（AIDL <code>core/java/android/view/IWindowManager.aidl:545</code>）、<code>PinnedTaskController.java:48/:55/:109</code>；<code>pip2/phone/PipInputConsumer.java:25/:83/:96</code> 直接持 <code>IWindowManager</code>；<code>pip2/phone/PipTouchHandler.java:284 new PipInputConsumer(WindowManagerGlobal.getWindowManagerService(), …)</code></td>
 <td><strong>A16 新增 8 个文件</strong>：<code>phone/PipDisplayTransferHandler</code>、<code>phone/PipDragToResizeHandler</code>、<code>phone/PipInteractionHandler</code>、<code>phone/PipPinchToResizeHandler</code>、<code>phone/transition/ContentPipHandler</code>、<code>phone/transition/PipDisplayChangeObserver</code>、<code>phone/transition/PipExpandHandler</code>、<code>phone/transition/PipTransitionUtils</code>（pip2：22 文件/8671 → 30 文件/11224，+2553）：手势职责被拆成 handler 族</td>
@@ -9791,11 +9791,11 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </tr>
 <tr>
 <td><strong><code>performance/</code></strong></td>
-<td>0+1kt</td>
+<td>1</td>
 <td>62</td>
-<td>给系统提交性能 hint（转场/展开期间提频）</td>
-<td><code>performance/PerfHintController.kt:33-36</code> 构造持 <code>RootTaskDisplayAreaOrganizer</code> + <code>ShellCommandHandler</code> + <code>ShellInit</code>，<code>:39 SystemPerformanceHinter(mContext, ...)</code>；不经 binder 到 wm，靠 <code>android.os.PerformanceHintManager</code> 直连 native</td>
-<td>唯一文件是 <code>.kt</code>（62 行）；<strong>说明它只挂了 DA organizer 的显示信息做 hint 定位</strong>——shell 与 native perf 的新通道，与 wm 无关</td>
+<td>向系统提交性能 hint（转场/展开期间提帧率与提频）</td>
+<td><code>performance/PerfHintController.kt:31-34</code> 构造持 <code>ShellInit</code>+<code>ShellCommandHandler</code>+<code>RootTaskDisplayAreaOrganizer</code>，<code>:40-41 SystemPerformanceHinter(mContext, rootTdaOrganizer.performanceRootProvider)</code>、<code>:42 shellInit.addInitCallback(this::onInit, this)</code>。接缝在 <code>RootTaskDisplayAreaOrganizer.java:67 getRootForDisplay(displayId)</code>——它返回的是 <strong>WM 通过 <code>onDisplayAreaAppeared</code> 交来的 DisplayArea <code>SurfaceControl</code></strong>（存在 <code>:55 mDisplayAreasInfo</code>），<code>core/java/android/window/SystemPerformanceHinter.java:79-83 DisplayRootProvider</code>、<code>:258-266</code> 在这个 surface 上 <code>setFrameRateSelectionStrategy(... OVERRIDE_CHILDREN)</code> + <code>setFrameRateCategory(... HIGH)</code> 并自行 <code>mTransaction</code>（<code>:167</code>）apply。<strong>即：Shell 直接在 WM 拥有的 DisplayArea surface 上提 SF 提示</strong></td>
+<td>唯一文件是 <code>.kt</code>（62 行，行数与 A15 相同）；靠 <code>android.os.PerformanceHintManager</code> 直连 native，不经 wm binder</td>
 </tr>
 <tr>
 <td><strong><code>common/</code>（支撑层，不单列职责）</strong></td>
@@ -9816,7 +9816,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </tbody>
 </table>
 <blockquote>
-<p><strong><code>pip/</code>（18327 行）与 <code>pip2/</code>（11224 行）并存</strong>：<code>pip/</code> 里仍是 <code>phone/PipController.java</code>(134/407/450/464 持 <code>WindowManagerShellWrapper</code>) 与 <code>tv/TvPipController.java</code>，加上 <code>dagger/pip/Pip1Module.java:100</code>；<code>pip2/</code> 是新的转场化实现（<code>PipTransition</code>/<code>phone/transition/*</code>）。A16 还没完成 PiP 的单轨化——这是 shell 里最大的一块重复。</p>
+<p><strong><code>pip/</code>（18,327 行，A15 是 18,384——一年里只减了 57 行）与 <code>pip2/</code>（11,224 行，A15 8,671，+2,553）并存</strong>：<code>pip/</code> 里仍是 <code>phone/PipController.java</code>(134/407/450/464 持 <code>WindowManagerShellWrapper</code>) 与 <code>tv/TvPipController.java</code>，加上 <code>dagger/pip/Pip1Module.java:100</code>；<code>pip2/</code> 是新的转场化实现（<code>PipTransition</code>/<code>phone/transition/*</code>）。A16 还没完成 PiP 的单轨化——这是 shell 里最大的一块重复。</p>
 </blockquote>
 <hr />
 <h3 id="95-shell">9.5 Shell 的线程与进程模型</h3>
@@ -9923,8 +9923,11 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <p><strong>「binder 调用进出 wm 的线程切换」的真实形状</strong>（这是最容易讲错的一点）：</p>
 <ol>
 <li><strong>进 WM 方向</strong>：Shell 侧调用（<code>TaskOrganizer#applyTransaction</code>、<code>WindowOrganizer#startTransition</code>、<code>registerOrganizer</code>）都是<strong>同步 binder 调用</strong>，在<strong>调用它的那个 shell 线程</strong>上发出去（绝大多数是 <code>wmshell.main</code>）；到 system_server 后落在 <strong>binder 线程池</strong>线程上，<code>WindowOrganizerController.applyTransaction</code>（<code>wm/WindowOrganizerController.java:237-253</code>）在 binder 线程上立刻 <code>enforceTaskPermission</code>（<code>:241</code>），然后 <code>synchronized (mGlobalLock)</code>（<code>:245</code>）进全局锁，再 <code>mService.deferWindowLayout()</code>（<code>:633</code>）与 <code>mWindowPlacerLocked.requestTraversal()</code>（<code>wm/WindowSurfacePlacer.java:213-226</code>）把真正的工作丢到 <strong><code>AnimationThread</code></strong>：<code>mService.mAnimationHandler.post(mPerformSurfacePlacement)</code>（<code>:226</code>；<code>mAnimationHandler</code> 见 <code>wm/WindowManagerService.java:779 = new Handler(AnimationThread.getHandler().getLooper())</code>，线程名 <code>android.anim</code>、<code>THREAD_PRIORITY_DISPLAY</code>，<code>AnimationThread.java:35/:42-43</code>）。也就是说：<strong>binder 线程只做「拿锁 + 记变更 + 排一次布局」，几何/层级/SF 提交都在 <code>android.anim</code> 上重取全局锁完成</strong>（<code>WindowSurfacePlacer.java:50-54 Traverser.run()</code> 里 <code>synchronized (mService.mGlobalLock)</code>）。</li>
-<li><strong>出 WM 方向</strong>：<code>ITaskOrganizer.onTaskAppeared</code> / <code>ITransitionPlayer.onTransitionReady</code> 等由 system_server 线程（多数是 <code>android.anim</code> 上的布局循环，见 <code>Transition.java:2074</code>）发出，到 SystemUI 进程后落 binder 线程；<code>TaskOrganizer</code>/<code>Transitions</code> 的实现用注入的 <code>@ShellMainThread ShellExecutor</code> 把它们 post 到 <code>wmshell.main</code> 再处理（<code>transition/Transitions.java:696-699 onTransitionReady</code> 已是 shell 主线程语境；<code>ShellTaskOrganizer.java:293 super(taskOrganizerController, mainExecutor)</code> 传入的正是 <code>mainExecutor</code>）。这正是 <code>docs/threading.md:64-67</code> 那条纪律的实现处。</li>
-<li><strong>两把不同的锁</strong>：WM 侧靠 <code>WindowManagerGlobalLock</code>（9.1）；Shell 侧<strong>不持任何锁</strong>，靠「一切在 shell 主线程」（<code>docs/threading.md:68-70</code> 明确说因此不必 <code>synchronize</code>）。唯一的例外是 <code>ShellTaskOrganizer</code> 仍用 <code>synchronized (mLock)</code>（<code>ShellTaskOrganizer.java:715-717</code>）保护 <code>mTasks</code>，因为 <code>onTaskAppeared</code> 可能在 binder 线程被直接触到。</li>
+<li><strong>出 WM 方向（切线点在 framework 的 organizer 基类里，不在业务代码里）</strong>：<code>ITaskOrganizer.onTaskAppeared</code> / <code>ITransitionPlayer.onTransitionReady</code> 由 system_server 线程发出（转场是 <code>android.anim</code> 上的布局循环，见 <code>wm/Transition.java:2074</code>），到 SystemUI 进程后落 <strong>binder 线程</strong>；紧接着由两个基类的 Stub 包装层立刻 post 走：</li>
+<li><code>core/java/android/window/TaskOrganizer.java:343-346 onTaskAppeared(...) { mExecutor.execute(() -&gt; TaskOrganizer.this.onTaskAppeared(taskInfo, leash)); }</code>（同族 <code>:330 removeStartingWindow</code>、<code>:335 copySplashScreenView</code>、<code>:340 onAppSplashScreenViewRemoved</code>、<code>:349 onTaskVanished</code>）；对外暴露的 6 个回调一律标 <code>@BinderThread</code>（<code>:139/:147/:153/:162/:171/:175/:178/:181/:185</code>）——<strong>注解本身就是「这个方法是 binder 线程语义、不许直接摸状态」的契约</strong>。</li>
+<li><code>libs/WindowManager/Shell/src/com/android/wm/shell/transition/Transitions.java:1636-1637 @BinderThread private class TransitionPlayerImpl extends ITransitionPlayer.Stub</code>，<code>:1639-1646 onTransitionReady(...) → mMainExecutor.execute(() -&gt; Transitions.this.onTransitionReady(...))</code>、<code>:1648-1652 requestStartTransition → mMainExecutor.execute(...)</code>、<code>:1654-1657 removeStartingWindow → mMainExecutor.execute(...)</code>；<code>mMainExecutor</code> 在 <code>:351</code> 由构造注入（<code>@ShellMainThread</code>）。
+   所以 <code>ShellTaskOrganizer.java:711 onTaskAppeared</code> 与 <code>transition/Transitions.java:696 onTransitionReady</code> <strong>已经站在 <code>wmshell.main</code> 上</strong>。这正是 <code>docs/threading.md:64-67</code>（"Callbacks… to any non-shell component should post onto main Shell thread. This includes Binder calls…"）的实现处。</li>
+<li><strong>Shell 里唯一的锁是「对外 API 面」的锁，不是业务锁</strong>：WM 侧靠 <code>WindowManagerGlobalLock</code>（9.1）；Shell 侧按 <code>docs/threading.md:68-70</code>「everything in the Shell runs on the main Shell thread, you do <strong>not</strong> need to explicitly <code>synchronize</code>」。例外只在<strong>别家线程会直接调进来的公开方法</strong>上：<code>ShellTaskOrganizer.java:234 private final Object mLock = new Object();</code> 保护 <code>mTasks</code>，加锁点 30 余处，集中在<strong>注册/反注册型公开 API</strong>：<code>:324 registerOrganizer</code>、<code>:444 addListenerForTaskId</code>、<code>:477 addListenerForType</code>、<code>:500 removeListener</code>、<code>:549 setPendingLaunchCookieListener</code>、<code>:557/:570 add|removeLocusIdListener</code>、<code>:579/:591 add|removeFocusListener</code>、<code>:600/:609 add|removeTaskVanishedListener</code>、<code>:618/:627 add|removeTaskAppearedListener</code>、<code>:636/:645 add|removeTaskInfoChangedListener</code>；事件入口 <code>:715/:751/:813/:824</code> 也上锁（纵深防御）。这些 <code>add*Listener</code> 的调用方就在同一个 SystemUI 进程里的<strong>其它子系统</strong>（多数跑在 SysUI main 而不是 <code>wmshell.main</code>）——<strong>锁的存在本身标出了 shell 边界上「谁可能从别的线程捅进来」的位置</strong>。</li>
 <li><strong>跨进程改容器的原子性不靠锁、靠 <code>deferWindowLayout</code>/<code>continueWindowLayout</code> 配对</strong>（<code>WindowOrganizerController.java:633</code> 与 <code>:799</code>）；图形原子性靠 9.2 的 sync 原语。</li>
 </ol>
 <h4 id="953-windowmanagershellwrapper">9.5.3 <code>WindowManagerShellWrapper</code>：已退化的历史入口（实测）</h4>
@@ -9958,7 +9961,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </tr>
 </tbody>
 </table>
-<p>结论：<strong>A16 里 SysUI/Shell 与 WMS 之间不存在单一「wrapper 入口」</strong>。进程内 SysUI 侧的入口是 <code>ShellController</code>（<code>sysui/ShellController.java</code>，542 行，<code>docs/sysui.md:58-70</code>）；Dagger 层的出口清单是 <code>dagger/WMComponent.java:79-125</code> 的 13 个方法（<code>getShell</code>、<code>getOneHanded</code>、<code>getPip</code>、<code>getSplitScreen</code>、<code>getBubbles</code>、<code>getTaskViewFactory</code>、<code>getShellTransitions</code>、<code>getKeyguardTransitions</code>、<code>getStartingSurface</code>、<code>getDisplayAreaHelper</code>、<code>getRecentTasks</code>、<code>getBackAnimation</code>、<code>getDesktopMode</code>、<code>getAppZoomOut</code>、<code>getAppHandles</code>）；跨进程（Launcher）的入口是 <code>com.android.wm.shell.shared</code> + 20 个 AIDL（<code>libs/WindowManager/Shell/src/com/android/wm/shell/**/*.aidl</code>）配 <code>ExternalInterfaceBinder</code>/<code>RemoteCallable</code>（<code>docs/changes.md:47-62</code>）；而到 WMCore 的入口只有 9.4.1 那 4 个注册位。</p>
+<p>结论：<strong>A16 里 SysUI/Shell 与 WMS 之间不存在单一「wrapper 入口」</strong>。进程内 SysUI 侧的入口是 <code>ShellController</code>（<code>sysui/ShellController.java</code>，542 行，<code>docs/sysui.md:58-70</code>）；Dagger 层的出口清单是 <code>dagger/WMComponent.java:79-125</code> 的 <strong>15 个</strong> <code>get*()</code> 方法（<code>getShell</code>、<code>getOneHanded</code>、<code>getPip</code>、<code>getSplitScreen</code>、<code>getBubbles</code>、<code>getTaskViewFactory</code>、<code>getShellTransitions</code>、<code>getKeyguardTransitions</code>、<code>getStartingSurface</code>、<code>getDisplayAreaHelper</code>、<code>getRecentTasks</code>、<code>getBackAnimation</code>、<code>getDesktopMode</code>、<code>getAppZoomOut</code>、<code>getAppHandles</code>）；跨进程（Launcher）的入口是 <code>com.android.wm.shell.shared</code> + 20 个 AIDL（<code>libs/WindowManager/Shell/src/com/android/wm/shell/**/*.aidl</code>）配 <code>ExternalInterfaceBinder</code>/<code>RemoteCallable</code>（<code>docs/changes.md:47-62</code>）；而到 WMCore 的入口只有 9.4.1 那 4 个注册位。</p>
 <hr />
 <h3 id="96-systemui">9.6 SystemUI 边界</h3>
 <h4 id="961">9.6.1 三个方向、三套机制</h4>
@@ -9994,7 +9997,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 <tr>
 <td><strong>策略反向通道</strong></td>
 <td><code>WindowManagerPolicy</code>（1250 行）+ 其内嵌 <code>WindowManagerFuncs</code>（<code>policy/WindowManagerPolicy.java:227</code>）</td>
-<td>握手 <code>policy/WindowManagerPolicy.java:418 void init(Context context, WindowManagerFuncs windowManagerFuncs)</code>，调用方 <code>wm/WindowManagerService.java:1275 mPolicy.init(mContext, WindowManagerService.this)</code>（在 <code>initPolicy()</code> 内，<code>UiThread</code> 上 <code>runWithScissors</code>，并 <code>WindowManagerPolicyThread.set(...)</code>）；<code>WindowManagerService</code> 自身 <code>implements WindowManagerPolicy.WindowManagerFuncs</code>（<code>wm/WindowManagerService.java:395</code>）；<code>policy/PhoneWindowManager.java:278 implements WindowManagerPolicy</code>。<strong>注意：<code>WindowManagerFuncs</code> 在 A16 只是 <code>WindowManagerPolicy</code> 的内嵌接口，没有独立文件</strong>（<code>find</code> 无 <code>WindowManagerFuncs.java</code>/<code>IWindowManagerFuncs*</code>）；内容也只剩设备状态类（<code>:243 getLidState</code>、<code>:248 lockDeviceNow</code>、<code>:251 getCameraLensCoverState</code>、<code>:254-256 shutdown/reboot/rebootSafeMode</code>、<code>:264-267 register/unregisterPointerEventListener</code>、<code>:272 notifyKeyguardTrustedChanged</code>、<code>:280 screenTurningOff</code>）——历史上那一大堆 SystemUI 相关方法已不在这里</td>
+<td>握手 <code>policy/WindowManagerPolicy.java:418 void init(Context context, WindowManagerFuncs windowManagerFuncs)</code>，调用方 <code>wm/WindowManagerService.java:1275 mPolicy.init(mContext, WindowManagerService.this)</code>（在 <code>initPolicy()</code> 内，<code>UiThread</code> 上 <code>runWithScissors</code>，并 <code>WindowManagerPolicyThread.set(...)</code>）；<code>WindowManagerService</code> 自身 <code>implements WindowManagerPolicy.WindowManagerFuncs</code>（<code>wm/WindowManagerService.java:395</code>）；<code>policy/PhoneWindowManager.java:278 implements WindowManagerPolicy</code>。<strong>注意：<code>WindowManagerFuncs</code> 在 A16 只是 <code>WindowManagerPolicy</code> 的内嵌接口，没有独立文件</strong>（<code>find</code> 无 <code>WindowManagerFuncs.java</code>/<code>IWindowManagerFuncs*</code>）；内容也只剩设备状态类（<code>:243 getLidState</code>、<code>:248 lockDeviceNow</code>、<code>:253 getCameraLensCoverState</code>、<code>:255-257 shutdown/reboot/rebootSafeMode</code>、<code>:265</code>/<code>:268 register/unregisterPointerEventListener</code>、<code>:273 notifyKeyguardTrustedChanged</code>、<code>:281 screenTurningOff</code>）——历史上那一大堆 SystemUI 相关方法已不在这里</td>
 </tr>
 </tbody>
 </table>
@@ -10051,7 +10054,7 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </tr>
 <tr>
 <td>给谁用</td>
-<td><strong>不是给 SystemUI APK 用</strong>，而是给 <strong>system_server 内部的系统 UI 代码</strong>（以及需要按显示取 themed 资源的组件）用。取用点：<code>wm/DisplayPolicy.java:424-427</code>（默认显示用 <code>service.mAtmService.getUiContext()</code>，非默认显示用 <code>service.mAtmService.mSystemThread.getSystemUiContext(displayContent.getDisplayId())</code>）、<code>wm/DisplayPolicy.java:1922 Context getSystemUiContext()</code>、<code>wm/DisplayContent.java:6708</code>、<code>wm/DisplayContent.java:3378/:3387</code>（用它 <code>getResources()</code> 造 <code>DecorInsets</code>/显示描述）、<code>wm/AppWarnings.java:708 Context systemUiContext = dc.getDisplayPolicy().getSystemUiContext()</code>；<code>wm/WindowManagerService.java:1237</code>（<code>AppCompatConfiguration</code> 用 <code>ActivityThread.currentActivityThread().getSystemUiContext()</code>，注释 <code>:1235-1236</code>「Using SysUI context to have access to Material colors extracted from Wallpaper」）、<code>:3853/:3861/:3869</code>（<code>ShutdownThread</code>）、<code>am/ActivityManagerService.java:2463 mUiContext = mSystemThread.getSystemUiContext()</code>、<code>services/core/java/com/android/server/SystemService.java:379 getUiContext()</code></td>
+<td><strong>不是给 SystemUI APK 用</strong>，而是给 <strong>system_server 内部的系统 UI 代码</strong>（以及需要按显示取 themed 资源的组件）用。取用点：<code>wm/DisplayPolicy.java:425-427</code>（默认显示用 <code>service.mAtmService.getUiContext()</code>，非默认显示用 <code>service.mAtmService.mSystemThread.getSystemUiContext(displayContent.getDisplayId())</code>）、<code>wm/DisplayPolicy.java:1922 Context getSystemUiContext()</code>、<code>wm/DisplayContent.java:6708</code>、<code>wm/DisplayContent.java:3378/:3387</code>（用它 <code>getResources()</code> 造 <code>DecorInsets</code>/显示描述）、<code>wm/AppWarnings.java:708 Context systemUiContext = dc.getDisplayPolicy().getSystemUiContext()</code>；<code>wm/WindowManagerService.java:1237</code>（<code>AppCompatConfiguration</code> 用 <code>ActivityThread.currentActivityThread().getSystemUiContext()</code>，注释 <code>:1235-1236</code>「Using SysUI context to have access to Material colors extracted from Wallpaper」）、<code>:3853/:3861/:3869</code>（<code>ShutdownThread</code>）、<code>am/ActivityManagerService.java:2463 mUiContext = mSystemThread.getSystemUiContext()</code>、<code>services/core/java/com/android/server/SystemService.java:379 getUiContext()</code></td>
 </tr>
 <tr>
 <td>为什么是「WindowContext」家族</td>
@@ -10119,16 +10122,12 @@ mBackNavigationController.setWindowManager(wm); // :1068
 </thead>
 <tbody>
 <tr>
-<td><code>ScreenRotationAnimation.java</code></td>
-<td><code>libs/WindowManager/Shell/src/com/android/wm/shell/transition/ScreenRotationAnimation.java</code>（<strong>441 行</strong>，A16 唯一实现）</td>
+<td><code>ScreenRotationAnimation.java</code>（A15 服务端版 <strong>825 行</strong>）</td>
+<td><strong>A15 是「双份并存」</strong>：wm <code>ScreenRotationAnimation.java</code>(825) + shell <code>transition/ScreenRotationAnimation.java</code>(441)。<strong>A16 删掉了服务端那 825 行，只留 shell 的 441 行</strong>——这就是「动画实现从 system_server 搬进 SystemUI 进程」最直白的一次净搬家</td>
 </tr>
 <tr>
-<td><code>SurfaceFreezer.java</code></td>
-<td>冻结/ leash 语义并入 <code>wm/SurfaceAnimator.java</code>（仍在）+ shell 转场 leash</td>
-</tr>
-<tr>
-<td><code>AppTransition</code>、<code>AppTransitionController</code>、<code>RemoteAnimationController</code>、<code>WindowContainerThumbnail</code>、<code>AnimatingActivityRegistry</code>、<code>NonAppWindowAnimationAdapter</code>、<code>WallpaperAnimationAdapter</code>、<code>WindowChangeAnimationSpec</code>、<code>SimpleSurfaceAnimatable</code>、<code>LegacyTransitionTracer</code></td>
-<td><code>transition/</code>（20 文件 8133 行）+ <code>transition/WindowThumbnail.java</code>(70) + <code>WindowManager.TRANSIT_*</code> 走 <code>Transition</code>/<code>TransitionController</code> 单轨</td>
+<td><code>AppTransition</code>、<code>AppTransitionController</code>、<code>RemoteAnimationController</code>、<code>ScreenRotationAnimation</code>、<code>SurfaceFreezer</code>、<code>WindowContainerThumbnail</code>、<code>AnimatingActivityRegistry</code>、<code>LegacyTransitionTracer</code>、<code>NonAppWindowAnimationAdapter</code>、<code>WallpaperAnimationAdapter</code>、<code>WindowChangeAnimationSpec</code>、<code>SimpleSurfaceAnimatable</code>（<strong>12 个，逐名 <code>ls</code> 实测：A15 全在、A16 全没</strong>）</td>
+<td><code>transition/</code>（20 文件 8133 行）+ <code>transition/WindowThumbnail.java</code>(70，对应被删的 <code>WindowContainerThumbnail</code>) + <code>WindowManager.TRANSIT_*</code> 全走 <code>Transition</code>/<code>TransitionController</code> 单轨；冻结/ leash 语义推断为并入仍在的 <code>wm/SurfaceAnimator.java</code> + shell 转场 leash（<strong>推断，未见明确 commit 说明</strong>）</td>
 </tr>
 <tr>
 <td>（仍留在 wm：<code>AnimationAdapter</code>、<code>LocalAnimationAdapter</code>、<code>FadeAnimationController</code>、<code>DimmerAnimationHelper</code>、<code>NavBarFadeAnimationController</code>、<code>SurfaceAnimator</code>、<code>SurfaceAnimationRunner</code>）</td>
@@ -10407,7 +10406,8 @@ flowchart LR
         TOCSRV["TaskOrganizerController 1214 行"]
         TRCSRV["TransitionController registerTransitionPlayer:339 与栈式 getLast:386"]
         DAOSRV["DisplayAreaOrganizerController"]
-        TFOSRV["TaskFragmentOrganizerController 1408 行"]
+        TFOSRV["TaskFragmentOrganizerController registerOrganizer:555<br/>organizer 句柄在 client 侧 androidx.window"]
+        WOCSRV["WindowOrganizerController 2851 行"]
         WMSV["WindowManagerService setDisplayWindowInsetsController:4909"]
     end
 
@@ -10432,6 +10432,7 @@ flowchart LR
         OBSERVERS["TransitionObserver 链 registerObserver<br/>BubbleController:514 与 PipTransition:209 与 FreeformTaskTransitionObserver:106<br/>RecentsTransitionHandler:153 与 BackAnimationController:284 与 StartingWindowController:148"]
         INSETS["InsetsSourceControl 消费者<br/>common/split/SplitLayout 与 common/SystemWindows<br/>common/DisplayImeController 与 compatui/CompatUIController 与 startingsurface/TaskSnapshotWindow"]
         DACON["DisplayAreaHelperController:77 与 AppZoomOutController:123 与 OneHandedController:605"]
+        ACTEMB["activityembedding ActivityEmbeddingController:52 与 :88"]
     end
 
     TOCSRV ==>|"ITaskOrganizer onTaskAppeared 与 addStartingWindow 等"| STO
@@ -10445,7 +10446,8 @@ flowchart LR
 
     STO -->|"TaskListener 回调"| TYPED
     STO -->|"TaskListener 回调"| IDTYPED
-    STO -->|"TaskView 嵌入"| TFOSRV
+    ACTEMB -->|"addHandler 处理 TASK_FRAGMENT 转场"| TRA
+    WOCSRV -->|"WindowOrganizerController:216 构造"| TFOSRV
     TRA -->|"startAnimation 倒序派发"| HANDLERS
     TRA -->|"onTransitionReady 通知"| OBSERVERS
     TRA -.->|"startTransition 反向发起"| TRCSRV
@@ -15814,6 +15816,9 @@ comm -13 /tmp/a15.txt /tmp/a16.txt   # 仅 A16 有 = A16 新增
 </tr>
 </tbody>
 </table>
+<blockquote>
+<p><strong>口径说明</strong>：上表除 <code>desktopmode/</code> 外只统计 <code>.java</code>。WMShell 已大量 Kotlin 化——含 <code>.kt</code>/<code>.aidl</code> 的全量规模为 <strong>A16 636 文件 / 183,633 行</strong>（<code>.java</code> 350/132,907 + <code>.kt</code> 266/49,619 + <code>.aidl</code> 20/1,107），<strong>A15 516 文件 / 149,769 行</strong>（+23.4%）；<code>windowdecor</code>、<code>desktopmode</code> 都在 2 万行级。另：<code>WindowManagerShellWrapper.java</code>（62 行、2 个方法、类注释自标 TODO）只是 PiP 遗留转发，<strong>不是</strong> shell 的入口。</p>
+</blockquote>
 <h3 id="125">12.5 术语表</h3>
 <table>
 <thead>

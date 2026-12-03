@@ -7,7 +7,7 @@
 | 文件 | 说明 |
 |---|---|
 | `Android16_WMS_Analysis.html` | 阅读版：自包含单文件，30 张 Mermaid 图已内联并逐图带 放大 / 缩小 / 适配宽度 / 全屏 工具条，浏览器直接打开（需联网取 CDN 渲染引擎） |
-| `Android16_WMS_Analysis.md` | 事实源：版本管理 / diff / 喂模型二次消费（Mermaid 为围栏块），6,147 行 |
+| `Android16_WMS_Analysis.md` | 事实源：版本管理 / diff / 喂模型二次消费（Mermaid 为围栏块），6,154 行 |
 | `docs/SRC-MAP.md` | 核验底稿：源码地图 + 「⚠ 先验陷阱」清单（A16 里已经不存在的旧类名） |
 | `docs/DELTA-A15-A16.md` | A15→A16 五个目录的文件级差异原始输出（`comm` 产物，§10 的证据链） |
 | `docs/AGENT-FINDINGS.md` | 各分析代理回报的勘误原文与主编复核记录 |

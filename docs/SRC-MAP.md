@@ -34,7 +34,7 @@
 | BackNavigationController.java | 2306 | 预测式返回（onBackInvoked）服务端路由 |
 | DisplayRotation.java | 2250 | 旋转决策/动画/冻结 |
 | WindowProcessController.java | 2226 | 进程在 wm 侧的替身（IApplicationThread 封装） |
-| BackgroundActivityStartController.java | 2073 | 后台启动管控 |
+| BackgroundActivityStartController.java | 2211 | 后台启动管控（lead 复核：原误记 2073，那是 RecentTasks） |
 | RecentTasks.java | 2073 | 最近任务记录/快照 |
 | TransitionController.java | 1935 | 转场编排（并行/priority/abort） |
 | ActivityClientController.java | 1904 | IApplicationThread 反向通道 |
@@ -107,6 +107,9 @@ flags（aconfig）：`flags/window_surfaces.aconfig`、`flags/windowing_frontend
 | freeform | 5 | 1029 |
 | 根目录 | — | `ShellTaskOrganizer.java`、`RootDisplayAreaOrganizer.java`、`RootTaskDisplayAreaOrganizer.java`、`WindowManagerShellWrapper.java`、`ProtoLogController.java` |
 | docs/ | — | `README.md`、`overview.md`、`threading.md`、`sysui.md`、`patterns/`（一手权威文档，§9 必读） |
+
+> **口径校正（lead 复核）**：上表「文件/行数」只统计 `.java`。补上 `.kt`/`.aidl` 后 A16 WMShell 全量为 **636 文件 / 183,633 行**（`.java` 350/132,907 + `.kt` 266/49,619 + `.aidl` 20/1,107），A15 为 516 文件 / 149,769 行（+23.4%）；其中 `windowdecor`、`desktopmode` 已 Kotlin 化（各 2 万行级），单看 `.java` 会严重低估。
+> **`WindowManagerShellWrapper.java` 不是 WMShell 入口**：A15/A16 均 62 行，只有 `addPinnedStackListener`/`removePinnedStackListener` 两个方法（类注释自标 TODO 待删）。真正的 shell↔WMS 接缝是 organizer/transition 注册位与 `dagger/WMComponent` 暴露的接口。`back/` 子系统 A15↔A16 文件清单无差异（仅 +55 行）。
 
 ## 六、引用规范（所有分析小节必须遵守）
 
